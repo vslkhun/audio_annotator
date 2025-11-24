@@ -337,6 +337,8 @@ class SegmentListWidget(QListWidget):
         """Initialize segment list widget."""
         super().__init__(parent)
         self.segments: list[Segment] = []
+        # Connect row change signal to handler
+        self.currentRowChanged.connect(self.on_row_changed)
 
     def set_segments(self, segments: list[Segment]):
         """
@@ -409,7 +411,11 @@ class TranscriptEditor(QWidget):
 
     def set_text(self, text: str):
         """Set raw text."""
+        # Block signals to prevent on_text_changed from firing
+        self.raw_text_edit.blockSignals(True)
         self.raw_text_edit.setPlainText(text)
+        self.raw_text_edit.blockSignals(False)
+        # Now manually trigger update for normalized preview only
         self.on_text_changed()
 
     def get_text(self) -> str:

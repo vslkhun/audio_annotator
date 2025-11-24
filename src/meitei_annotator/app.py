@@ -66,6 +66,9 @@ class MainWindow(QMainWindow):
         self.autosave_timer: Optional[QTimer] = None
         self.undo_stack: List[dict] = []
         self.redo_stack: List[dict] = []
+        # Pending segment bounds for new segment creation
+        self.pending_segment_start: Optional[float] = None
+        self.pending_segment_end: Optional[float] = None
 
         self.normalizer = get_normalizer()
         self.audio_player = AudioPlayer(self)
@@ -480,15 +483,25 @@ class MainWindow(QMainWindow):
 
     # Segment management
     def add_segment(self):
-        """Add new segment at current position."""
+        """Add new segment at current position or using marked bounds."""
         if self.current_audio_file is None:
             return
 
-        pos = self.audio_player.current_position
-        duration = len(self.current_audio_data) / self.audio_player.sample_rate
-        end = min(pos + 1.0, duration)  # Default 1 second segment
+        # Use pending bounds if both are set, otherwise use current position
+        if self.pending_segment_start is not None and self.pending_segment_end is not None:
+            start = min(self.pending_segment_start, self.pending_segment_end)
+            end = max(self.pending_segment_start, self.pending_segment_end)
+            # Clear pending bounds after use
+            self.pending_segment_start = None
+            self.pending_segment_end = None
+        else:
+            # Default: 1 second segment at current position
+            pos = self.audio_player.current_position
+            duration = len(self.current_audio_data) / self.audio_player.sample_rate
+            start = pos
+            end = min(pos + 1.0, duration)
 
-        segment = Segment(start=pos, end=end)
+        segment = Segment(start=start, end=end)
         self.save_state()
         self.current_audio_file.add_segment(segment)
         self.update_segments_display()
@@ -505,42 +518,46 @@ class MainWindow(QMainWindow):
             self.update_segments_display()
 
     def set_segment_start(self):
-        """Set start of selected segment to current position."""
-        logger.debug(f"set_segment_start called. current_audio_file={self.current_audio_file is not None}")
+        """Set segment start to current position."""
         if self.current_audio_file is None:
-            logger.debug("set_segment_start: No current_audio_file")
             return
 
         index = self.segment_list_widget.currentRow()
-        logger.debug(f"set_segment_start: index={index}, segments={len(self.current_audio_file.segments)}")
+        pos = self.audio_player.current_position
+        
+        # If a segment is selected, update that segment's start
         if 0 <= index < len(self.current_audio_file.segments):
-            pos = self.audio_player.current_position
-            logger.debug(f"set_segment_start: Setting start to {pos}")
             self.save_state()
             segment = self.current_audio_file.segments[index]
             segment.start = pos
             if segment.start >= segment.end:
                 segment.end = min(segment.start + 0.1, len(self.current_audio_data) / self.audio_player.sample_rate)
             self.update_segments_display()
+        else:
+            # No segment selected: mark start for new segment
+            self.pending_segment_start = pos
+            self.status_bar.showMessage(f"Segment start marked: {pos:.2f}s", 2000)
 
     def set_segment_end(self):
-        """Set end of selected segment to current position."""
-        logger.debug(f"set_segment_end called. current_audio_file={self.current_audio_file is not None}")
+        """Set segment end to current position."""
         if self.current_audio_file is None:
-            logger.debug("set_segment_end: No current_audio_file")
             return
 
         index = self.segment_list_widget.currentRow()
-        logger.debug(f"set_segment_end: index={index}, segments={len(self.current_audio_file.segments)}")
+        pos = self.audio_player.current_position
+        
+        # If a segment is selected, update that segment's end
         if 0 <= index < len(self.current_audio_file.segments):
-            pos = self.audio_player.current_position
-            logger.debug(f"set_segment_end: Setting end to {pos}")
             self.save_state()
             segment = self.current_audio_file.segments[index]
             segment.end = pos
             if segment.end <= segment.start:
                 segment.start = max(segment.end - 0.1, 0.0)
             self.update_segments_display()
+        else:
+            # No segment selected: mark end for new segment
+            self.pending_segment_end = pos
+            self.status_bar.showMessage(f"Segment end marked: {pos:.2f}s", 2000)
 
     def split_segment(self):
         """Split segment at current position."""
@@ -614,10 +631,16 @@ class MainWindow(QMainWindow):
             # Make copies of the segments list to avoid shared reference issues
             segments_copy = list(self.current_audio_file.segments)
             self.waveform_widget.set_segments(segments_copy)
+            # Block signals to prevent cascading segment selection
+            self.segment_list_widget.blockSignals(True)
             self.segment_list_widget.set_segments(list(self.current_audio_file.segments))
             # Always select the first segment if any
             if self.current_audio_file.segments:
                 self.segment_list_widget.setCurrentRow(0)
+            self.segment_list_widget.blockSignals(False)
+            # Manually trigger handler to restore transcript after unblocking
+            if self.current_audio_file.segments:
+                self.on_segment_activated(0)
 
     def on_segment_selected(self, index: int):
         """Handle segment selection."""
@@ -647,23 +670,39 @@ class MainWindow(QMainWindow):
 
     def on_segment_activated(self, index: int):
         """Handle segment activation."""
+        logger.debug(f"on_segment_activated: index={index}")
         if self.current_audio_file and 0 <= index < len(self.current_audio_file.segments):
             segment = self.current_audio_file.segments[index]
+            logger.debug(f"on_segment_activated: segment text_raw='{segment.text_raw[:30] if segment.text_raw else 'EMPTY'}'")
+            # Block signals to prevent cascading updates
+            self.segment_list_widget.blockSignals(True)
             self.transcript_editor.set_text(segment.text_raw)
             self.waveform_widget.select_segment(index)
             # Seek to segment start
             self.audio_player.seek(segment.start)
+            self.segment_list_widget.blockSignals(False)
+        else:
+            logger.debug(f"on_segment_activated: index {index} out of range")
 
     def on_transcript_changed(self, raw: str, normalized: str):
         """Handle transcript change."""
         index = self.segment_list_widget.currentRow()
+        logger.debug(f"on_transcript_changed: index={index}, current_audio_file={self.current_audio_file is not None}")
+        if self.current_audio_file:
+            logger.debug(f"on_transcript_changed: segments count={len(self.current_audio_file.segments)}, text_len={len(raw)}")
         if self.current_audio_file and 0 <= index < len(self.current_audio_file.segments):
             segment = self.current_audio_file.segments[index]
             segment.text_raw = raw
             segment.text_norm = normalized
-            # Just update the segment list display text without full re-render
-            # This avoids freezing the UI on every keystroke
+            logger.debug(f"on_transcript_changed: saved to segment {index}: raw='{raw[:30]}...'")
+            # Update the segment list display text WITHOUT triggering selection changes
+            # Block signals to prevent cascading updates
+            self.segment_list_widget.blockSignals(True)
             self.segment_list_widget.set_segments(list(self.current_audio_file.segments))
+            self.segment_list_widget.setCurrentRow(index)  # Restore selection
+            self.segment_list_widget.blockSignals(False)
+        else:
+            logger.debug(f"on_transcript_changed: no valid segment selected (index={index})")
 
     def on_position_changed(self, position: float):
         """Handle position change from waveform."""

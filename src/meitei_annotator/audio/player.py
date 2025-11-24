@@ -2,6 +2,7 @@
 
 import sounddevice as sd
 import numpy as np
+import time
 from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal, QTimer
 
@@ -37,6 +38,10 @@ class AudioPlayer(QObject):
         self.playback_speed: float = 1.0
 
         self.stream: Optional[object] = None  # sounddevice playback stream
+        self.playback_buffer: Optional[np.ndarray] = None  # Original full audio
+        self._playback_chunk: Optional[np.ndarray] = None  # Current chunk being played
+        self.play_pos: int = 0  # current sample index in _playback_chunk
+        self._playback_start_sample: int = 0
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._update_position)
         self.timer.setInterval(50)  # Update every 50ms
@@ -52,7 +57,15 @@ class AudioPlayer(QObject):
         self.stop()
         self.audio_data = audio_data
         self.sample_rate = sample_rate
+        # Prepare playback buffer (mono expected) - keep as original for all subsequent plays
+        if self.audio_data is not None:
+            # Ensure float32
+            self.playback_buffer = np.asarray(self.audio_data, dtype=np.float32)
+        else:
+            self.playback_buffer = None
         self.current_position = 0.0
+        self.play_pos = 0
+        self._playback_start_sample = 0
         logger.info(f"Loaded audio: shape={audio_data.shape}, sr={sample_rate}")
 
     def set_playback_range(self, start: float, end: float):
@@ -93,41 +106,65 @@ class AudioPlayer(QObject):
         self.is_paused = False
         self.is_playing = True
 
-        # Calculate start sample
-        start_sample = int(self.current_position * self.sample_rate)
-        start_sample = max(0, min(start_sample, len(self.audio_data)))
+        # Prepare chunk according to playback range (LOCAL buffer for this playback only)
+        if self.playback_buffer is None:
+            logger.warning("No playback buffer available")
+            return
 
-        # Calculate end sample
+        start_sample = int(self.current_position * self.sample_rate)
         if loop and self.playback_end_pos > 0:
             end_sample = int(self.playback_end_pos * self.sample_rate)
         else:
-            end_sample = len(self.audio_data)
+            end_sample = len(self.playback_buffer)
 
-        # Extract audio chunk
-        audio_chunk = self.audio_data[start_sample:end_sample]
+        start_sample = max(0, min(start_sample, len(self.playback_buffer)))
+        end_sample = max(start_sample, min(end_sample, len(self.playback_buffer)))
 
-        if len(audio_chunk) == 0:
+        # Extract local chunk for playback (don't reassign self.playback_buffer!)
+        audio_chunk = self.playback_buffer[start_sample:end_sample].copy()
+
+        if audio_chunk.size == 0:
             logger.warning("Empty audio chunk")
             return
 
-        try:
-            # Resample if speed is not 1.0
-            if abs(self.playback_speed - 1.0) > 0.01:
+        # Apply playback speed (try resampling, fallback to adjusting sample rate)
+        actual_sr = self.sample_rate
+        if abs(self.playback_speed - 1.0) > 0.01:
+            try:
                 from scipy import signal
 
                 new_length = int(len(audio_chunk) / self.playback_speed)
-                audio_chunk = signal.resample(audio_chunk, new_length)
-                actual_sr = int(self.sample_rate * self.playback_speed)
-            else:
+                resampled = signal.resample(audio_chunk, new_length)
+                # Handle tuple return from resample in older scipy versions
+                audio_chunk = np.asarray(resampled, dtype=np.float32)
                 actual_sr = self.sample_rate
+            except Exception as e:
+                logger.warning(f"Resampling failed: {e}, using samplerate adjustment instead")
+                # Fallback: adjust samplerate (may change pitch depending on backend)
+                actual_sr = int(self.sample_rate * self.playback_speed)
 
-            # Start playback
-            self.stream = sd.play(
-                audio_chunk, samplerate=actual_sr, blocking=False
+        # Stop previous stream and set up new playback position
+        self._stop_stream(reset_position=False)
+        
+        # Store reference to playback chunk and reset position
+        self._playback_chunk = audio_chunk
+        self.play_pos = 0
+        self._playback_start_sample = start_sample
+
+        try:
+            channels = 1 if self._playback_chunk.ndim == 1 else self._playback_chunk.shape[1]
+
+            # Create OutputStream with callback
+            self.stream = sd.OutputStream(
+                samplerate=actual_sr,
+                channels=channels,
+                dtype='float32',
+                callback=self._stream_callback,
             )
-            self.playback_start_time = self.current_position
-
-            # Start position update timer
+            self.stream.start()
+            self.playback_start_time = time.monotonic()
+            self.is_playing = True
+            self.is_paused = False
             self.timer.start()
 
             logger.info(f"Playing audio: start={self.current_position:.3f}, loop={loop}")
@@ -140,9 +177,9 @@ class AudioPlayer(QObject):
     def pause(self):
         """Pause playback."""
         if self.is_playing and not self.is_paused:
+            # Stop stream but keep position for resume
             self.is_paused = True
-            if self.stream is not None:
-                sd.stop()
+            self._stop_stream(reset_position=False)
             self.timer.stop()
             logger.debug("Playback paused")
 
@@ -155,8 +192,7 @@ class AudioPlayer(QObject):
         """Stop playback."""
         self.is_playing = False
         self.is_paused = False
-        if self.stream is not None:
-            sd.stop()
+        self._stop_stream(reset_position=True)
         self.timer.stop()
         self.current_position = 0.0
         logger.debug("Playback stopped")
@@ -175,7 +211,8 @@ class AudioPlayer(QObject):
         self.current_position = max(0.0, min(position, duration))
 
         if self.is_playing and not self.is_paused:
-            self.stop()
+            # Stop current stream and start from new position
+            self._stop_stream(reset_position=False)
             self.play(self.current_position, loop=self.is_looping)
         else:
             self.position_changed.emit(self.current_position)
@@ -202,36 +239,18 @@ class AudioPlayer(QObject):
         """Update current playback position."""
         if self.is_playing and not self.is_paused:
             try:
-                # Check if playback is still active
-                if self.stream is not None:
-                    # Check if sounddevice is still playing
-                    if not sd.get_stream().active if hasattr(sd, 'get_stream') else True:
-                        # Playback finished
-                        if self.is_looping and self.playback_end_pos > 0:
-                            self.play(self.playback_start_pos, loop=True)
-                            return
-                        else:
-                            self.stop()
-                            self.playback_finished.emit()
-                            return
+                # Update position based on play_pos and playback start sample
+                if self._playback_chunk is not None and self.sample_rate > 0:
+                    # current position relative to original audio
+                    self.current_position = (
+                        (self._playback_start_sample + self.play_pos) / float(self.sample_rate)
+                    )
 
-                # Estimate position based on time (simplified)
-                # In a real implementation, we'd track playback start time
-                if self.audio_data is not None:
-                    duration = len(self.audio_data) / self.sample_rate
-                    # Simple time-based estimation (can be improved with actual timing)
-                    self.current_position += 0.05 * self.playback_speed  # 50ms timer interval
-
-                    # Handle looping
-                    if self.is_looping and self.playback_end_pos > 0:
-                        if self.current_position >= self.playback_end_pos:
-                            self.current_position = self.playback_start_pos
-                            self.play(self.current_position, loop=True)
-                            return
-                    elif self.current_position >= duration:
+                    # If playback reached end of buffer handle looping or finish
+                    if self.play_pos >= len(self._playback_chunk):
                         if self.is_looping:
-                            self.current_position = 0.0
-                            self.play(0.0, loop=True)
+                            # restart buffer playback
+                            self.play(self.playback_start_pos, loop=True)
                             return
                         else:
                             self.stop()
@@ -242,6 +261,88 @@ class AudioPlayer(QObject):
 
             except Exception as e:
                 logger.error(f"Error updating position: {e}")
+
+    def _stop_stream(self, reset_position: bool = True):
+        """Internal: stop and close the sounddevice stream."""
+        try:
+            if self.stream is not None:
+                try:
+                    self.stream.stop()
+                except Exception:
+                    pass
+                try:
+                    self.stream.close()
+                except Exception:
+                    pass
+                self.stream = None
+        finally:
+            if reset_position:
+                self.play_pos = 0
+            # Fallback global stop
+            try:
+                sd.stop()
+            except Exception:
+                pass
+
+    def _stream_callback(self, outdata, frames, time_info, status):
+        """sounddevice OutputStream callback to feed audio frames."""
+        try:
+            if self._playback_chunk is None:
+                outdata.fill(0)
+                return
+
+            remaining = len(self._playback_chunk) - self.play_pos
+            if remaining <= 0:
+                outdata.fill(0)
+                # No more data: stop or loop
+                if self.is_looping:
+                    self.play_pos = 0
+                else:
+                    raise sd.CallbackStop()
+                return
+
+            to_copy = min(frames, remaining)
+
+            # Prepare chunk
+            chunk = self._playback_chunk[self.play_pos : self.play_pos + to_copy]
+
+            # Fill outdata depending on channels
+            if outdata.ndim == 2 and outdata.shape[1] == 1:
+                outdata[:to_copy, 0] = chunk
+                if to_copy < frames:
+                    outdata[to_copy:, :] = 0
+            else:
+                # Mono buffer into multi-channel output: duplicate
+                if outdata.shape[1] == 1:
+                    outdata[:to_copy, 0] = chunk
+                    if to_copy < frames:
+                        outdata[to_copy:, :] = 0
+                else:
+                    # stereo or multi-channel: try to reshape if possible
+                    try:
+                        out_chunk = np.reshape(chunk, (to_copy, outdata.shape[1]))
+                        outdata[:to_copy, :] = out_chunk
+                        if to_copy < frames:
+                            outdata[to_copy:, :] = 0
+                    except Exception:
+                        # Fallback: duplicate mono to all channels
+                        for ch in range(outdata.shape[1]):
+                            outdata[:to_copy, ch] = chunk
+                        if to_copy < frames:
+                            outdata[to_copy:, :] = 0
+
+            self.play_pos += to_copy
+
+            # If we've exhausted buffer and not looping, stop callback
+            if self.play_pos >= len(self._playback_chunk) and not self.is_looping:
+                raise sd.CallbackStop()
+
+        except sd.CallbackStop:
+            # Let stream stop gracefully
+            raise
+        except Exception as e:
+            logger.error(f"Stream callback error: {e}")
+            raise
 
     def cleanup(self):
         """Clean up resources."""

@@ -661,7 +661,9 @@ class MainWindow(QMainWindow):
             segment = self.current_audio_file.segments[index]
             segment.text_raw = raw
             segment.text_norm = normalized
-            self.update_segments_display()
+            # Just update the segment list display text without full re-render
+            # This avoids freezing the UI on every keystroke
+            self.segment_list_widget.set_segments(list(self.current_audio_file.segments))
 
     def on_position_changed(self, position: float):
         """Handle position change from waveform."""

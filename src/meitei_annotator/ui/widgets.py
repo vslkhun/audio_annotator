@@ -117,7 +117,8 @@ class WaveformWidget(QWidget):
         """
         # Clear existing regions
         self.clear_segments()
-        self.segments = segments
+        # Make a copy to avoid shared reference issues
+        self.segments = list(segments)
 
         # Create regions for each segment
         colors = [
@@ -344,7 +345,8 @@ class SegmentListWidget(QListWidget):
         Args:
             segments: List of Segment objects
         """
-        self.segments = segments
+        # Make a copy to avoid shared reference issues
+        self.segments = list(segments)
         self.clear()
 
         for i, segment in enumerate(segments):
@@ -359,7 +361,8 @@ class SegmentListWidget(QListWidget):
             item.setData(Qt.ItemDataRole.UserRole, i)
             self.addItem(item)
 
-        self.currentRowChanged.connect(self.on_row_changed)
+        self.repaint()
+        self.update()
 
     def on_row_changed(self, row: int):
         """Handle row selection change."""

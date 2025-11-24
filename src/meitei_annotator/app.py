@@ -394,8 +394,9 @@ class MainWindow(QMainWindow):
             self.waveform_widget.load_audio(audio_data, sample_rate)
             self.spectrogram_widget.load_audio(audio_data, sample_rate)
             self.audio_player.load_audio(audio_data, sample_rate)
-            self.waveform_widget.set_segments(self.current_audio_file.segments)
-            self.segment_list_widget.set_segments(self.current_audio_file.segments)
+            # Make copies of the segments list to avoid shared reference issues
+            self.waveform_widget.set_segments(list(self.current_audio_file.segments))
+            self.segment_list_widget.set_segments(list(self.current_audio_file.segments))
 
             # Select file in list
             self.file_list_widget.setCurrentRow(index)
@@ -505,12 +506,16 @@ class MainWindow(QMainWindow):
 
     def set_segment_start(self):
         """Set start of selected segment to current position."""
+        logger.debug(f"set_segment_start called. current_audio_file={self.current_audio_file is not None}")
         if self.current_audio_file is None:
+            logger.debug("set_segment_start: No current_audio_file")
             return
 
         index = self.segment_list_widget.currentRow()
+        logger.debug(f"set_segment_start: index={index}, segments={len(self.current_audio_file.segments)}")
         if 0 <= index < len(self.current_audio_file.segments):
             pos = self.audio_player.current_position
+            logger.debug(f"set_segment_start: Setting start to {pos}")
             self.save_state()
             segment = self.current_audio_file.segments[index]
             segment.start = pos
@@ -520,12 +525,16 @@ class MainWindow(QMainWindow):
 
     def set_segment_end(self):
         """Set end of selected segment to current position."""
+        logger.debug(f"set_segment_end called. current_audio_file={self.current_audio_file is not None}")
         if self.current_audio_file is None:
+            logger.debug("set_segment_end: No current_audio_file")
             return
 
         index = self.segment_list_widget.currentRow()
+        logger.debug(f"set_segment_end: index={index}, segments={len(self.current_audio_file.segments)}")
         if 0 <= index < len(self.current_audio_file.segments):
             pos = self.audio_player.current_position
+            logger.debug(f"set_segment_end: Setting end to {pos}")
             self.save_state()
             segment = self.current_audio_file.segments[index]
             segment.end = pos
@@ -602,8 +611,13 @@ class MainWindow(QMainWindow):
     def update_segments_display(self):
         """Update segment display in UI."""
         if self.current_audio_file:
-            self.waveform_widget.set_segments(self.current_audio_file.segments)
-            self.segment_list_widget.set_segments(self.current_audio_file.segments)
+            # Make copies of the segments list to avoid shared reference issues
+            segments_copy = list(self.current_audio_file.segments)
+            self.waveform_widget.set_segments(segments_copy)
+            self.segment_list_widget.set_segments(list(self.current_audio_file.segments))
+            # Always select the first segment if any
+            if self.current_audio_file.segments:
+                self.segment_list_widget.setCurrentRow(0)
 
     def on_segment_selected(self, index: int):
         """Handle segment selection."""
@@ -621,9 +635,14 @@ class MainWindow(QMainWindow):
         self.segment_list_widget.setCurrentRow(len(self.current_audio_file.segments) - 1)
 
     def on_segment_updated(self, index: int, start: float, end: float):
-        """Handle segment update."""
+        """Handle segment update from waveform region drag."""
         if self.current_audio_file and 0 <= index < len(self.current_audio_file.segments):
             self.save_state()
+            # Update the model segment to match the widget
+            segment = self.current_audio_file.segments[index]
+            segment.start = start
+            segment.end = end
+            self.current_audio_file._sort_segments()
             self.update_segments_display()
 
     def on_segment_activated(self, index: int):

@@ -93,10 +93,21 @@ def scan_directory(directory: str) -> list[str]:
     if not path.exists() or not path.is_dir():
         raise ValueError(f"Directory does not exist: {directory}")
 
-    wav_files = []
-    for ext in ["*.wav", "*.WAV"]:
-        wav_files.extend(path.glob(ext))
-        wav_files.extend(path.rglob(ext))  # Also search subdirectories
+    # Collect files into a set to avoid duplicates (especially on
+    # case-insensitive filesystems like Windows where patterns can
+    # match the same file multiple times).
+    found = set()
+    # Use rglob to include subdirectories; iterate both lowercase
+    # and uppercase patterns to be robust on filesystems that
+    # distinguish case.
+    for pattern in ("*.wav", "*.WAV"):
+        for p in path.rglob(pattern):
+            try:
+                # Use the absolute path string for uniqueness
+                found.add(str(p.resolve()))
+            except Exception:
+                # Fallback to the string form if resolve fails
+                found.add(str(p))
 
-    return sorted([str(f) for f in wav_files])
+    return sorted(found)
 

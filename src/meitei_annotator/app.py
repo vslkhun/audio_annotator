@@ -518,46 +518,22 @@ class MainWindow(QMainWindow):
             self.update_segments_display()
 
     def set_segment_start(self):
-        """Set segment start to current position."""
+        """Mark segment start position for next segment creation."""
         if self.current_audio_file is None:
             return
 
-        index = self.segment_list_widget.currentRow()
         pos = self.audio_player.current_position
-        
-        # If a segment is selected, update that segment's start
-        if 0 <= index < len(self.current_audio_file.segments):
-            self.save_state()
-            segment = self.current_audio_file.segments[index]
-            segment.start = pos
-            if segment.start >= segment.end:
-                segment.end = min(segment.start + 0.1, len(self.current_audio_data) / self.audio_player.sample_rate)
-            self.update_segments_display()
-        else:
-            # No segment selected: mark start for new segment
-            self.pending_segment_start = pos
-            self.status_bar.showMessage(f"Segment start marked: {pos:.2f}s", 2000)
+        self.pending_segment_start = pos
+        self.status_bar.showMessage(f"Segment start marked: {pos:.2f}s", 2000)
 
     def set_segment_end(self):
-        """Set segment end to current position."""
+        """Mark segment end position for next segment creation."""
         if self.current_audio_file is None:
             return
 
-        index = self.segment_list_widget.currentRow()
         pos = self.audio_player.current_position
-        
-        # If a segment is selected, update that segment's end
-        if 0 <= index < len(self.current_audio_file.segments):
-            self.save_state()
-            segment = self.current_audio_file.segments[index]
-            segment.end = pos
-            if segment.end <= segment.start:
-                segment.start = max(segment.end - 0.1, 0.0)
-            self.update_segments_display()
-        else:
-            # No segment selected: mark end for new segment
-            self.pending_segment_end = pos
-            self.status_bar.showMessage(f"Segment end marked: {pos:.2f}s", 2000)
+        self.pending_segment_end = pos
+        self.status_bar.showMessage(f"Segment end marked: {pos:.2f}s", 2000)
 
     def split_segment(self):
         """Split segment at current position."""

@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt
 
 from .app import MainWindow
 from .utils.logging_config import setup_logging
+from qt_material import apply_stylesheet
 
 # Setup logging
 setup_logging(log_level=10)  # DEBUG level
@@ -24,8 +25,11 @@ def main():
     app.setOrganizationName("MeiteiAnnotator")
 
     # Set style (optional - can use system default)
-    app.setStyle("Fusion")
-
+    # app.setStyle("Fusion")
+    # app.setStyle("macOS")
+    # app.setStyle("Motif")
+    apply_stylesheet(app, theme='dark_cyan.xml')
+    app.setStyle("macOS")
     # Create and show main window
     window = MainWindow()
     window.show()

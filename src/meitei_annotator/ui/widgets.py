@@ -43,6 +43,9 @@ class WaveformWidget(QWidget):
         self.segments: list[Segment] = []
         self.selected_segment_idx: int = -1
         self.current_position: float = 0.0
+        # Pending selection visuals (start/end markers and region)
+        self.pending_region: pg.LinearRegionItem | None = None
+        self.pending_line: pg.InfiniteLine | None = None
 
         self.setup_ui()
 
@@ -147,6 +150,65 @@ class WaveformWidget(QWidget):
         # Select first segment if any
         if segments:
             self.select_segment(0)
+
+    def show_selection(self, start: float | None, end: float | None):
+        """Show a pending selection on the waveform.
+
+        - If both start and end provided and start < end: draw a translucent red region.
+        - If only one bound provided: draw a thin red line at that position.
+        """
+        # Remove previous pending visuals
+        if self.pending_region is not None:
+            try:
+                self.plot_widget.removeItem(self.pending_region)
+            except Exception:
+                pass
+            self.pending_region = None
+
+        if self.pending_line is not None:
+            try:
+                self.plot_widget.removeItem(self.pending_line)
+            except Exception:
+                pass
+            self.pending_line = None
+
+        duration = len(self.audio_data) / self.sample_rate if self.audio_data is not None else 0
+
+        if start is None and end is None:
+            return
+
+        if start is not None and end is not None and end > start:
+            # Draw region
+            brush = QColor(255, 0, 0, 60)  # translucent red
+            region = pg.LinearRegionItem(values=[start, end], brush=brush, movable=False)
+            self.plot_widget.addItem(region)
+            self.pending_region = region
+        else:
+            # Show a vertical red line at whichever bound is present
+            pos = start if start is not None else end
+            if pos is None:
+                return
+            pos = max(0.0, min(duration, pos))
+            line = pg.InfiniteLine(angle=90, movable=False, pen=pg.mkPen(QColor(255, 0, 0, 180), width=2))
+            line.setPos(pos)
+            self.plot_widget.addItem(line)
+            self.pending_line = line
+
+    def clear_selection(self):
+        """Clear any pending selection visuals."""
+        if self.pending_region is not None:
+            try:
+                self.plot_widget.removeItem(self.pending_region)
+            except Exception:
+                pass
+            self.pending_region = None
+
+        if self.pending_line is not None:
+            try:
+                self.plot_widget.removeItem(self.pending_line)
+            except Exception:
+                pass
+            self.pending_line = None
 
     def clear_segments(self):
         """Clear all segments from display."""

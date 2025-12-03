@@ -83,6 +83,15 @@ class AudioPlayer(QObject):
         self.playback_start_pos = max(0.0, min(start, duration))
         self.playback_end_pos = max(start, min(end, duration))
 
+    def clear_playback_range(self):
+        """Clear any explicit playback range so playback uses the full buffer.
+
+        Use this before normal (non-preview) play to ensure playback continues
+        to the end of the audio instead of stopping at a previously-set end.
+        """
+        self.playback_start_pos = 0.0
+        self.playback_end_pos = 0.0
+
     def play(self, start_pos: Optional[float] = None, loop: bool = False):
         """
         Start playback.
@@ -112,7 +121,8 @@ class AudioPlayer(QObject):
             return
 
         start_sample = int(self.current_position * self.sample_rate)
-        if loop and self.playback_end_pos > 0:
+        # Respect an explicitly set playback_end_pos regardless of loop flag.
+        if self.playback_end_pos > 0:
             end_sample = int(self.playback_end_pos * self.sample_rate)
         else:
             end_sample = len(self.playback_buffer)

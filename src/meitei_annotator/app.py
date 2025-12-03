@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from typing import Optional, List
+import numpy as np
 from PyQt6.QtCore import Qt, QTimer, pyqtSlot
 from PyQt6.QtWidgets import (
     QMainWindow,
@@ -153,6 +154,10 @@ class MainWindow(QMainWindow):
         tools_menu.addAction("ASR Prefill", self.run_asr_prefill)
         tools_menu.addAction("MFA Forced Alignment", self.run_mfa_alignment)
 
+        # Add crop action under Edit for quick access
+        edit_menu.addSeparator()
+        edit_menu.addAction("Trim Selection", QKeySequence("Ctrl+X"), self.trim_selection)
+
         # View menu
         view_menu = menubar.addMenu("View")
         self.show_spectrogram_action = view_menu.addAction(
@@ -206,6 +211,8 @@ class MainWindow(QMainWindow):
         button_layout = QHBoxLayout()
         self.play_pause_btn = QPushButton("Play")
         self.stop_btn = QPushButton("Stop")
+        self.trim_btn = QPushButton("Trim")
+        self.preview_btn = QPushButton("Preview")
         self.loop_btn = QPushButton("Loop")
         self.loop_btn.setCheckable(True)
         self.prev_btn = QPushButton("◄◄")
@@ -213,6 +220,8 @@ class MainWindow(QMainWindow):
 
         self.play_pause_btn.clicked.connect(self.toggle_play_pause)
         self.stop_btn.clicked.connect(self.stop_playback)
+        self.trim_btn.clicked.connect(self.trim_selection)
+        self.preview_btn.clicked.connect(self.preview_selection)
         self.loop_btn.clicked.connect(self.toggle_loop)
         self.prev_btn.clicked.connect(self.prev_file)
         self.next_btn.clicked.connect(self.next_file)
@@ -220,6 +229,8 @@ class MainWindow(QMainWindow):
         button_layout.addWidget(self.prev_btn)
         button_layout.addWidget(self.play_pause_btn)
         button_layout.addWidget(self.stop_btn)
+        button_layout.addWidget(self.trim_btn)
+        button_layout.addWidget(self.preview_btn)
         button_layout.addWidget(self.loop_btn)
         button_layout.addWidget(self.next_btn)
         button_layout.addStretch()
@@ -253,16 +264,19 @@ class MainWindow(QMainWindow):
         self.delete_segment_btn = QPushButton("Delete")
         self.set_start_btn = QPushButton("Set Start (S)")
         self.set_end_btn = QPushButton("Set End (E)")
+        self.unset_btn = QPushButton("Unset")
 
         self.add_segment_btn.clicked.connect(self.add_segment)
         self.delete_segment_btn.clicked.connect(self.delete_segment)
         self.set_start_btn.clicked.connect(self.set_segment_start)
         self.set_end_btn.clicked.connect(self.set_segment_end)
+        self.unset_btn.clicked.connect(self.unset_selection)
 
         segment_controls.addWidget(self.add_segment_btn)
         segment_controls.addWidget(self.delete_segment_btn)
         segment_controls.addWidget(self.set_start_btn)
         segment_controls.addWidget(self.set_end_btn)
+        segment_controls.addWidget(self.unset_btn)
         layout.addLayout(segment_controls)
 
         # Transcription editor
@@ -305,6 +319,8 @@ class MainWindow(QMainWindow):
 
         # Save & Next
         QShortcut(QKeySequence("Ctrl+Return"), self, self.save_and_next)
+        # Crop
+        QShortcut(QKeySequence("Ctrl+X"), self, self.trim_selection)
 
     def setup_autosave(self):
         """Setup autosave timer."""
@@ -447,6 +463,11 @@ class MainWindow(QMainWindow):
                 self.audio_player.set_playback_range(segment.start, segment.end)
                 self.audio_player.play(segment.start, loop=True)
             else:
+                # Ensure normal Play is not constrained by a previous Preview playback range
+                try:
+                    self.audio_player.clear_playback_range()
+                except Exception:
+                    pass
                 self.audio_player.play(self.audio_player.current_position, loop=False)
             self.play_pause_btn.setText("Pause")
 
@@ -505,6 +526,65 @@ class MainWindow(QMainWindow):
         self.save_state()
         self.current_audio_file.add_segment(segment)
         self.update_segments_display()
+        # Clear any pending selection visuals after adding segment
+        try:
+            self.waveform_widget.clear_selection()
+        except Exception:
+            pass
+
+    def unset_selection(self):
+        """Clear any pending S/E selection and visuals."""
+        self.pending_segment_start = None
+        self.pending_segment_end = None
+        try:
+            self.waveform_widget.clear_selection()
+        except Exception:
+            pass
+        self.status_bar.showMessage("Selection cleared", 1500)
+
+    def preview_selection(self):
+        """Play the selected segment once when Preview is clicked.
+
+        If a segment row is selected, preview that; otherwise if pending
+        S/E bounds exist, preview that region.
+        """
+        if self.current_audio_data is None:
+            show_warning(self, "No Audio", "No audio loaded to preview.")
+            return
+
+        idx = self.segment_list_widget.currentRow()
+        sr = int(self.audio_player.sample_rate)
+
+        if 0 <= idx < len(self.current_audio_file.segments):
+            seg = self.current_audio_file.segments[idx]
+            start, end = seg.start, seg.end
+        elif self.pending_segment_start is not None and self.pending_segment_end is not None:
+            start = min(self.pending_segment_start, self.pending_segment_end)
+            end = max(self.pending_segment_start, self.pending_segment_end)
+        else:
+            show_warning(self, "No Selection", "Please select a segment or mark S/E to preview.")
+            return
+
+        # Sanity checks
+        if end <= start:
+            show_warning(self, "Invalid Selection", "End must be greater than start.")
+            return
+
+        # Stop any current playback and play selection once
+        try:
+            if self.audio_player.is_playing:
+                self.audio_player.stop()
+        except Exception:
+            pass
+
+        # Set playback range and play once
+        try:
+            self.audio_player.set_playback_range(start, end)
+            self.audio_player.play(start, loop=False)
+            self.play_pause_btn.setText("Pause")
+        except Exception as e:
+            logger.error(f"Preview failed: {e}")
+            show_error(self, "Preview Error", f"Failed to preview: {e}")
 
     def delete_segment(self):
         """Delete selected segment."""
@@ -525,6 +605,11 @@ class MainWindow(QMainWindow):
         pos = self.audio_player.current_position
         self.pending_segment_start = pos
         self.status_bar.showMessage(f"Segment start marked: {pos:.2f}s", 2000)
+        # Show pending selection on waveform (may have only start)
+        try:
+            self.waveform_widget.show_selection(self.pending_segment_start, self.pending_segment_end)
+        except Exception:
+            pass
 
     def set_segment_end(self):
         """Mark segment end position for next segment creation."""
@@ -534,6 +619,11 @@ class MainWindow(QMainWindow):
         pos = self.audio_player.current_position
         self.pending_segment_end = pos
         self.status_bar.showMessage(f"Segment end marked: {pos:.2f}s", 2000)
+        # Show pending selection on waveform (may have only end)
+        try:
+            self.waveform_widget.show_selection(self.pending_segment_start, self.pending_segment_end)
+        except Exception:
+            pass
 
     def split_segment(self):
         """Split segment at current position."""
@@ -561,6 +651,103 @@ class MainWindow(QMainWindow):
                 # Add new segment
                 self.current_audio_file.add_segment(new_segment)
                 self.update_segments_display()
+
+    def trim_selection(self):
+        """Trim (remove) the audio region marked by pending start/end.
+
+        Uses `pending_segment_start` and `pending_segment_end` which are set
+        by the existing S/E shortcuts. Removes the selected audio and
+        shifts segments that occur after the trimmed region. Any segments
+        overlapping the trimmed region are removed. This is the 'Trim'
+        action exposed to users (previously called 'Crop').
+        """
+        if self.current_audio_file is None or self.current_audio_data is None:
+            show_warning(self, "No Audio", "No audio file loaded to trim.")
+            return
+
+        if self.pending_segment_start is None or self.pending_segment_end is None:
+            show_warning(self, "No Selection", "Please mark start (S) and end (E) before trimming.")
+            return
+
+        start = min(self.pending_segment_start, self.pending_segment_end)
+        end = max(self.pending_segment_start, self.pending_segment_end)
+        sr = int(self.audio_player.sample_rate)
+
+        if end <= start:
+            show_warning(self, "Invalid Selection", "End must be greater than start.")
+            return
+
+        # Convert to sample indices
+        start_i = int(max(0, min(len(self.current_audio_data), int(start * sr))))
+        end_i = int(max(0, min(len(self.current_audio_data), int(end * sr))))
+
+        if end_i - start_i <= 0:
+            show_warning(self, "Invalid Selection", "Selection too small to trim.")
+            return
+
+        # Confirm if trimming large portion
+        total_dur = len(self.current_audio_data) / float(sr)
+        removed_dur = end - start
+        if removed_dur / max(1e-6, total_dur) > 0.5:
+            reply = QMessageBox.question(
+                self,
+                "Confirm Trim",
+                f"You are about to remove {removed_dur:.2f}s ({removed_dur/total_dur*100:.1f}% of file). Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+
+        # Save undo state
+        self.save_state()
+
+        # Perform trim
+        try:
+            new_data = np.concatenate([self.current_audio_data[:start_i], self.current_audio_data[end_i:]])
+        except Exception as e:
+            logger.error(f"Trim failed: {e}")
+            show_error(self, "Trim Error", f"Failed to trim audio: {e}")
+            return
+
+        # Update current audio buffer and player/widgets
+        self.current_audio_data = new_data
+        self.audio_player.load_audio(self.current_audio_data, sr)
+        self.waveform_widget.load_audio(self.current_audio_data, sr)
+        self.spectrogram_widget.load_audio(self.current_audio_data, sr)
+
+        # Update model duration / sample rate
+        self.current_audio_file.duration = len(self.current_audio_data) / float(sr)
+        self.current_audio_file.sample_rate = sr
+
+        # Adjust segments: keep those entirely before selection; shift those entirely after; drop overlapping ones
+        new_segments = []
+        shift = removed_dur
+        for seg in self.current_audio_file.segments:
+            if seg.end <= start:
+                new_segments.append(seg)
+            elif seg.start >= end:
+                # Shift segment left
+                seg.start = seg.start - shift
+                seg.end = seg.end - shift
+                # Clip to remaining duration
+                seg.start = max(0.0, seg.start)
+                seg.end = max(seg.start, seg.end)
+                new_segments.append(seg)
+            else:
+                # overlapping segment: drop
+                continue
+
+        self.current_audio_file.segments = new_segments
+
+        # Clear pending bounds and update UI
+        self.pending_segment_start = None
+        self.pending_segment_end = None
+        try:
+            self.waveform_widget.clear_selection()
+        except Exception:
+            pass
+        self.update_segments_display()
+        self.status_bar.showMessage(f"Trimmed {removed_dur:.2f}s from audio", 3000)
 
     def merge_segments(self):
         """Merge selected segment with next segment."""
@@ -870,6 +1057,7 @@ class MainWindow(QMainWindow):
     def save_state(self):
         """Save current state for undo/redo."""
         if self.current_audio_file:
+            # Capture segments and current audio buffer for undo
             state = {
                 "segments": [
                     {
@@ -881,8 +1069,19 @@ class MainWindow(QMainWindow):
                         "tags": s.tags.copy(),
                     }
                     for s in self.current_audio_file.segments
-                ]
+                ],
+                "audio_buffer": None,
+                "sample_rate": None,
             }
+            # Include a copy of the audio buffer if present
+            if self.current_audio_data is not None:
+                try:
+                    state["audio_buffer"] = np.asarray(self.current_audio_data).copy()
+                    state["sample_rate"] = int(self.audio_player.sample_rate)
+                except Exception:
+                    state["audio_buffer"] = None
+                    state["sample_rate"] = None
+
             self.undo_stack.append(state)
             self.redo_stack.clear()  # Clear redo stack when new action is performed
 
@@ -903,12 +1102,39 @@ class MainWindow(QMainWindow):
                     "tags": s.tags.copy(),
                 }
                 for s in self.current_audio_file.segments
-            ]
+            ],
+            "audio_buffer": None,
+            "sample_rate": None,
         }
+        if self.current_audio_data is not None:
+            try:
+                current_state["audio_buffer"] = np.asarray(self.current_audio_data).copy()
+                current_state["sample_rate"] = int(self.audio_player.sample_rate)
+            except Exception:
+                current_state["audio_buffer"] = None
+                current_state["sample_rate"] = None
         self.redo_stack.append(current_state)
 
         # Restore previous state
         prev_state = self.undo_stack.pop()
+
+        # Restore audio buffer if present
+        audio_buf = prev_state.get("audio_buffer")
+        sr = prev_state.get("sample_rate")
+        if audio_buf is not None and sr:
+            try:
+                self.current_audio_data = np.asarray(audio_buf).copy()
+                # update audio player and displays
+                self.audio_player.load_audio(self.current_audio_data, sr)
+                self.waveform_widget.load_audio(self.current_audio_data, sr)
+                self.spectrogram_widget.load_audio(self.current_audio_data, sr)
+                # update model duration/sample_rate
+                self.current_audio_file.duration = len(self.current_audio_data) / float(sr)
+                self.current_audio_file.sample_rate = int(sr)
+            except Exception as e:
+                logger.warning(f"Failed to restore audio buffer on undo: {e}")
+
+        # Restore segments
         self.current_audio_file.segments.clear()
         for seg_data in prev_state["segments"]:
             segment = Segment(
@@ -941,12 +1167,40 @@ class MainWindow(QMainWindow):
                     "tags": s.tags.copy(),
                 }
                 for s in self.current_audio_file.segments
-            ]
+            ],
+            "audio_buffer": None,
+            "sample_rate": None,
         }
+        if self.current_audio_data is not None:
+            try:
+                current_state["audio_buffer"] = np.asarray(self.current_audio_data).copy()
+                current_state["sample_rate"] = int(self.audio_player.sample_rate)
+            except Exception:
+                current_state["audio_buffer"] = None
+                current_state["sample_rate"] = None
+
         self.undo_stack.append(current_state)
 
         # Restore redo state
         redo_state = self.redo_stack.pop()
+
+        # Restore audio buffer if present
+        audio_buf = redo_state.get("audio_buffer")
+        sr = redo_state.get("sample_rate")
+        if audio_buf is not None and sr:
+            try:
+                self.current_audio_data = np.asarray(audio_buf).copy()
+                # update audio player and displays
+                self.audio_player.load_audio(self.current_audio_data, sr)
+                self.waveform_widget.load_audio(self.current_audio_data, sr)
+                self.spectrogram_widget.load_audio(self.current_audio_data, sr)
+                # update model duration/sample_rate
+                self.current_audio_file.duration = len(self.current_audio_data) / float(sr)
+                self.current_audio_file.sample_rate = int(sr)
+            except Exception as e:
+                logger.warning(f"Failed to restore audio buffer on redo: {e}")
+
+        # Restore segments
         self.current_audio_file.segments.clear()
         for seg_data in redo_state["segments"]:
             segment = Segment(

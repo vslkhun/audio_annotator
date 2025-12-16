@@ -1,5 +1,19 @@
 """Export functionality for MeiteiAnnotator."""
 
+#------------------------- Exporter classes for various formats ------------------------------------#
+#                                                                                                   #
+#   CSVExporter                                                                                     #
+#              checks_praatio()                                                                     #
+#   JSONExporter                                                                                    #
+#              export(self, audio_files: List[AudioFile], output_path: str)                         #
+#   TextGridExporter                                                                                #
+#              export(self, audio_file: AudioFile, output_path: Optional[str] = None)               #
+#              export_multiple(self, audio_files: List[AudioFile], output_dir: str)                 #
+#   PerUtteranceExporter                                                                            #
+#              export(self, audio_file: AudioFile, output_dir: str, use_normalized: bool = True)    #
+#---------------------------------------------------------------------------------------------------#
+
+
 import csv
 import json
 from pathlib import Path

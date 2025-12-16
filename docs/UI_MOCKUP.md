@@ -9,29 +9,29 @@ MeiteiAnnotator uses a three-panel layout optimized for efficient audio annotati
 │ File  Edit  Tools  View                                         │
 ├──────────────┬──────────────────────────────┬───────────────────┤
 │              │                              │                   │
-│  Audio Files │    Waveform / Spectrogram    │  Segments        │
+│  Audio Files │    Waveform / Spectrogram    │  Segments         │
 │              │                              │                   │
-│  - file1.wav │  ┌────────────────────────┐  │  [001] 0.0-2.0s │
-│  - file2.wav │  │                        │  │  [002] 2.5-5.0s │
-│  - file3.wav │  │     Waveform View      │  │  [003] 6.0-8.0s │
-│              │  │                        │  │                 │
-│              │  └────────────────────────┘  │  [Add] [Delete]  │
-│              │                              │  [Start] [End]   │
-│              │  ┌────────────────────────┐  │                 │
-│              │  │                        │  │  Transcription  │
-│              │  │  Playback Controls     │  │                 │
-│              │  │  [◄◄] [▶] [■] [↻] [►►] │  │  Raw:           │
-│              │  │  00:15 / 02:30         │  │  ┌───────────┐  │
-│              │  └────────────────────────┘  │  │           │  │
-│              │                              │  └───────────┘  │
-│              │  [ ] Show Spectrogram        │                 │
-│              │                              │  Normalized:    │
-│              │                              │  ┌───────────┐  │
-│              │                              │  │           │  │
-│              │                              │  └───────────┘  │
-│              │                              │                 │
+│  - file1.wav │  ┌────────────────────────┐  │   [001] 0.0-2.0s  │
+│  - file2.wav │  │                        │  │   [002] 2.5-5.0s  │
+│  - file3.wav │  │     Waveform View      │  │   [003] 6.0-8.0s  │
+│              │  │                        │  │                   │
+│              │  └────────────────────────┘  │   [Add] [Delete]  │
+│              │                              │   [Start] [End]   │
+│              │  ┌────────────────────────┐  │                   │
+│              │  │                        │  │   Transcription   │
+│              │  │  Playback Controls     │  │                   │
+│              │  │  [◄◄] [▶] [■] [↻] [►►]│  │   Raw:            │
+│              │  │  00:15 / 02:30         │  │  ┌───────────┐    │
+│              │  └────────────────────────┘  │  │           │    │
+│              │                              │  └───────────┘    │
+│              │  [ ] Show Spectrogram        │                   │
+│              │                              │   Normalized:     │
+│              │                              │  ┌───────────┐    │
+│              │                              │  │           │    │
+│              │                              │  └───────────┘    │
+│              │                              │                   │
 ├──────────────┴──────────────────────────────┴───────────────────┤
-│ Status: Loaded 10 files | Autosaved 2 minutes ago              │
+│ Status: Loaded 10 files | Autosaved 2 minutes ago               │
 └─────────────────────────────────────────────────────────────────┘
 ```
 

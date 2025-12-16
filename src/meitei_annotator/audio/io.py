@@ -1,10 +1,17 @@
 """Audio I/O utilities for MeiteiAnnotator."""
 
+#-------------------- Interface functions for audio I/O --------------------#
+#                                                                           #
+#   load_audio_file(filepath: str) -> Tuple[np.ndarray, int]                #   
+#   get_audio_info(filepath: str) -> Tuple[float, int, int]                 #
+#   create_audio_file_model(filepath: str) -> AudioFile                     #
+#   scan_directory(directory: str) -> list[str]                             #
+#---------------------------------------------------------------------------#
+
 import soundfile as sf
 import numpy as np
 from pathlib import Path
 from typing import Tuple, Optional
-
 from ..core.model import AudioFile
 from ..utils.logging_config import get_logger
 

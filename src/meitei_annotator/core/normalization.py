@@ -1,5 +1,14 @@
 """Text normalization for MeiteiAnnotator."""
 
+#----------------------- Normalization utilities -------------------------------------#
+#                                                                                     #
+#   Normalizer                                                                        #
+#          normalize(text: str, preserve_tags: bool = True)->str                      #
+#          get_diff(raw: str, normalized: str)->Dict[str, any]                        #
+#          preview(text: str, preserve_tags: bool = True)->Tuple[str, Dict[str, any]] #
+#   get_normalizer()->Normalizer                                                      #
+#-------------------------------------------------------------------------------------#
+
 import re
 import unicodedata
 from typing import Tuple, Dict

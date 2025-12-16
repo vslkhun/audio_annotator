@@ -1,5 +1,29 @@
 """Data models for MeiteiAnnotator."""
 
+#----------------------- Data model classes -------------------------------------#
+#                                                                                #
+#   Segment                                                                      #
+#          duration()->float                                                     #
+#          to_dict()->Dict[str, Any]                                             #
+#          from_dict(data: Dict[str, Any])->Segment                              #
+#   AudioFile                                                                    #
+#          add_segment(segment: Segment)                                         #
+#          remove_segment(index: int)                                            #
+#          update_segment(index: int, segment: Segment)                          #
+#          to_dict()->Dict[str, Any]                                             #
+#          from_dict(data: Dict[str, Any])->AudioFile                            #
+#   AnnotationProject                                                            #
+#          add_audio_file(audio_file: AudioFile)                                 #
+#          get_audio_file(path: str)->Optional[AudioFile]                        #
+#          remove_audio_file(path: str)                                          #
+#          to_dict()->Dict[str, Any]                                             #
+#          to_json()->str                                                        #
+#          from_dict(data: Dict[str, Any])->AnnotationProject                    #
+#          from_json(json_str: str)->AnnotationProject                           #
+#          save(filepath: str)                                                   #
+#          load(filepath: str)->AnnotationProject                                #
+#--------------------------------------------------------------------------------#
+
 from dataclasses import dataclass, field
 from typing import List, Optional, Dict, Any
 from datetime import datetime

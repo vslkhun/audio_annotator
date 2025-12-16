@@ -1,4 +1,11 @@
 """Threading utilities for MeiteiAnnotator."""
+#----------------------- Threading utilities -----------------------#
+#                                                                   #
+#   WorkerThread(task: Callable, *args, **kwargs)                   #
+#          run()                                                    #
+#          get_result()                                             #
+#          get_exception()                                          #
+#-------------------------------------------------------------------#
 
 from PyQt6.QtCore import QThread, pyqtSignal
 

@@ -1,5 +1,58 @@
 """Main application window for MeiteiAnnotator."""
 
+#----------------------- MainWindow class -----------------------# 
+#                                                                #
+#   MainWindow(QMainWindow)                                      #
+#          setup_ui()                                            #
+#          setup_menu_bar()                                      #
+#          create_left_panel()                                   #
+#          create_center_panel()                                 #
+#          create_right_panel()                                  #
+#          setup_status_bar()                                    #
+#          setup_shortcuts()                                     #
+#          setup_autosave()                                      #
+#          connect_signals()                                     #
+#          open_folder()                                         #
+#          load_folder(folder_path: str)                         #
+#          load_file(index: int)                                 #
+#          on_file_selected(item: QListWidgetItem)               #
+#          on_file_clicked(item: QListWidgetItem)                #
+#          toggle_play_pause()                                   #
+#          stop_playback()                                       #
+#          toggle_loop()                                         #
+#          seek_relative(seconds: float)                         #
+#          next_file()                                           #
+#          prev_file()                                           #
+#          add_segment()                                         #
+#          unset_selection()                                     #
+#          preview_selection()                                   #
+#          save_state()                                          #
+#          update_segments_display()                             #
+#          delete_segment()                                      #
+#          set_segment_start()                                   #
+#          set_segment_end()                                     #
+#          trim_selection()                                      #
+#          save_and_next()                                       #
+#          autosave()                                            #
+#          undo()                                                #
+#          redo()                                                #
+#          split_segment()                                       #
+#          merge_segments()                                      #
+#          clear_segments()                                      #
+#          run_vad_segmentation()                                #
+#          run_asr_prefill()                                     #
+#          run_mfa_alignment()                                   #
+#          toggle_spectrogram()                                  #
+#          on_segment_selected(start: float, end: float)         #
+#          on_segment_created(start: float, end: float)          #
+#          on_position_changed(position: float)                  #
+#          on_segment_updated(index: int, segment: Segment)      #
+#          on_segment_activated(index: int)                      #
+#          on_transcript_changed(text: str)                      #
+#          on_player_position_changed(position: float)           #
+#          on_playback_finished()                                #
+#----------------------------------------------------------------#
+
 import json
 from pathlib import Path
 from typing import Optional, List

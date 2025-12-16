@@ -1,5 +1,11 @@
 """Logging configuration for MeiteiAnnotator."""
 
+#----------------------- Logging configuration utilities -----------------------#
+#                                                                               #
+#   setup_logging(log_level=logging.INFO, log_file=None)                        #
+#   get_logger(name) -> logging.Logger                                          #
+#-------------------------------------------------------------------------------#
+
 import logging
 import sys
 from pathlib import Path

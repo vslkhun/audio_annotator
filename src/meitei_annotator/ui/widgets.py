@@ -1,5 +1,36 @@
 """Custom UI widgets for MeiteiAnnotator."""
 
+#----------------------- Widget classes --------------------------------------#
+#                                                                             #
+#   WaveformWidget                                                            #
+#          setup_ui()                                                         #
+#          load_audio(audio_data: np.ndarray, sample_rate: int)               #
+#          set_segments(segments: list[Segment])                              #
+#          show_selection(start: float | None, end: float | None)             #
+#          clear_selection()                                                  #
+#          clear_segments()                                                   #
+#          select_segment(index: int)                                         #
+#          set_position(position: float)                                      #
+#          create_segment(start: float, end: float)                           #
+#          on_mouse_clicked(evt)                                              #
+#          on_mouse_moved(pos)                                                #
+#          on_region_changed(index: int, region: pg.LinearRegionItem)         #
+#          on_region_finished(index: int, region: pg.LinearRegionItem)        #
+#   SpectrogramWidget                                                         #
+#          setup_ui()                                                         #   
+#          load_audio(audio_data: np.ndarray, sample_rate: int)               #
+#   SegmentListWidget                                                         #
+#          set_segments(segments: list[Segment])                              #
+#          on_row_changed(row: int)                                           #
+#   TranscriptEditor                                                          #
+#          setup_ui()                                                         #
+#          set_text(text: str)                                                #
+#          get_text() -> str                                                  #
+#          get_normalized() -> str                                            #
+#          on_text_changed()                                                  #
+#-----------------------------------------------------------------------------#
+
+
 import numpy as np
 import pyqtgraph as pg
 from PyQt6.QtCore import Qt, pyqtSignal, QTimer

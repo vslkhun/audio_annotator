@@ -1,5 +1,24 @@
 """Dialog windows for MeiteiAnnotator."""
 
+#----------------------- Dialog classes and utilities --------------------------#
+#                                                                               #
+#   FolderDialog                                                                #
+#          setup_ui()                                                           #
+#          browse_folder()                                                      #
+#          get_folder_path()                                                    #
+#   ExportDialog                                                                #
+#          setup_ui()                                                           #
+#          on_format_changed()                                                  #
+#          browse_output()                                                      #
+#          get_export_options()                                                 #
+#   VADDialog                                                                   #
+#          setup_ui()                                                           #
+#          get_settings()                                                       #
+#   show_error(parent, title: str, message: str)                                #  
+#   show_info(parent, title: str, message: str)                                 #
+#   show_warning(parent, title: str, message: str)                              #
+#-------------------------------------------------------------------------------#
+
 from pathlib import Path
 from PyQt6.QtWidgets import (
     QDialog,

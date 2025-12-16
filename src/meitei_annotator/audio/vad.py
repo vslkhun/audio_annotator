@@ -1,8 +1,24 @@
 """Voice Activity Detection (VAD) for auto-segmentation."""
 
+#--------------------- Interface functions for VAD ---------------------#
+#                                                                       #
+#   VADSegmenter(aggressiveness: int = 2, frame_duration_ms: int = 30)  #
+#   detect_voice_activity(                                              #
+#                         audio_data: np.ndarray,                       #
+#                         sample_rate: int,                             #
+#                         min_segment_duration: float = 0.1             #
+#                        ) -> List[Tuple[float, float]]                 #
+#   simple_energy_vad(                                                  #
+#                         audio_data: np.ndarray,                       #
+#                         sample_rate: int,                             #
+#                         frame_duration: float = 0.025,                #
+#                         threshold: float = 0.01,                      #
+#                         min_segment_duration: float = 0.1             #
+#                         ) -> List[Tuple[float, float]]                #
+#-----------------------------------------------------------------------#
+
 import numpy as np
 from typing import List, Tuple, Optional
-
 try:
     import webrtcvad
 except ImportError:

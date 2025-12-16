@@ -1,11 +1,26 @@
 """Audio playback functionality for MeiteiAnnotator."""
 
+#--------------------- Interface Classes and functions for player ------------------#
+#                                                                                   #
+#   class AudioPlayer(QObject)                                                      #
+#       load_audio(audio_data: np.ndarray, sample_rate: int)                        #
+#       set_playback_range(start: float, end: float)                                #
+#       clear_playback_range()                                                      #
+#       play(start_pos: Optional[float] = None, loop: bool = False)                 #
+#       pause()                                                                     #
+#       resume()                                                                    #
+#       stop()                                                                      #
+#       seek(position: float)                                                       #
+#       set_speed(speed: float)                                                     #
+#       toggle_play_pause()                                                         #
+#       cleanup()                                                                   #
+#-----------------------------------------------------------------------------------#
+
 import sounddevice as sd
 import numpy as np
 import time
 from typing import Optional
 from PyQt6.QtCore import QObject, pyqtSignal, QTimer
-
 from ..utils.logging_config import get_logger
 
 logger = get_logger(__name__)

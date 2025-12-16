@@ -1,5 +1,12 @@
 """Asset paths and resource management."""
 
+#----------------------- Asset path utilities -----------------------#
+#                                                                    #
+#   get_resource_path(relative_path: str) -> Path                    #
+#   get_icon_path(icon_name: str) -> Path                            #
+#   get_font_path(font_name: str) -> Path                            #
+#--------------------------------------------------------------------#
+
 from pathlib import Path
 
 # Get base path
